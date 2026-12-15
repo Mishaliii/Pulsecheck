@@ -1,7 +1,10 @@
 const { connectToDatabase } = require('../server/utils/database');
+const { normalizeRequestUrl } = require('../server/utils/vercelRequest');
 const app = require('../server/src/app');
 
 module.exports = async function handler(request, response) {
+  normalizeRequestUrl(request);
+
   try {
     await connectToDatabase();
     return app(request, response);
