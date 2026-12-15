@@ -7,27 +7,33 @@ import {
   CircleHelp,
   CircleX,
   Clock3,
+  Pencil,
   Gauge,
   HeartPulse,
   History,
   LoaderCircle,
   Plus,
   RefreshCw,
+  Save,
   Server,
   Trash2,
+  X,
 } from 'lucide-react'
 import {
+  checkAllMonitors,
   checkMonitor,
   createMonitor,
   deleteMonitor,
+  getApiErrorMessage,
   getMonitorLogs,
   getMonitors,
+  updateMonitor,
 } from './services/api'
 
 const emptySummary = { total: 0, healthy: 0, healthyPercent: 0, avgLatencyMs: 0 }
 
 function errorMessage(error) {
-  return error.response?.data?.message || error.message || 'Something went wrong. Please try again.'
+  return getApiErrorMessage(error)
 }
 
 function formatLatency(value) {
@@ -72,11 +78,19 @@ function App() {
   const [formError, setFormError] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [checkingIds, setCheckingIds] = useState([])
-  const [deletingId, setDeletingId] = useState('')
+  const [deletingIds, setDeletingIds] = useState([])
   const [logsRefresh, setLogsRefresh] = useState(0)
   const [logsState, setLogsState] = useState({ key: '', logs: [], error: '' })
   const [form, setForm] = useState({ name: '', url: '', expectedStatus: '200' })
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [isCheckingAll, setIsCheckingAll] = useState(false)
+  const [editingMonitor, setEditingMonitor] = useState(null)
+  const [editForm, setEditForm] = useState({ name: '', url: '', expectedStatus: '200' })
+  const [editError, setEditError] = useState('')
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
   const createRequestInFlight = useRef(false)
+  const editRequestInFlight = useRef(false)
+  const checkAllRequestInFlight = useRef(false)
   const activeMonitorActions = useRef(new Set())
   const selectedMonitor = monitors.find((monitor) => monitor._id === selectedMonitorId)
   const logsKey = `${selectedMonitorId}:${logsRefresh}`
@@ -96,7 +110,7 @@ function App() {
   useEffect(() => {
     let isCurrent = true
     getMonitors()
-      .then(() => {
+      .then((payload) => {
         if (isCurrent) applyMonitorData(payload)
       })
       .catch((error) => {
@@ -174,7 +188,7 @@ function App() {
     }
 
     setFormError('')
-  createRequestInFlight.current = true
+    createRequestInFlight.current = true
     setIsCreating(true)
     try {
       const created = await createMonitor({ name, url, expectedStatus })
@@ -190,7 +204,7 @@ function App() {
   }
 
   async function runCheck(monitorId) {
-    if (activeMonitorActions.current.has(monitorId)) return
+    if (checkAllRequestInFlight.current || activeMonitorActions.current.has(monitorId)) return
     activeMonitorActions.current.add(monitorId)
     setCheckingIds((current) => [...current, monitorId])
     setPageError('')
@@ -210,9 +224,9 @@ function App() {
   }
 
   async function removeMonitor(monitorId) {
-    if (activeMonitorActions.current.has(monitorId)) return
+    if (checkAllRequestInFlight.current || activeMonitorActions.current.has(monitorId)) return
     activeMonitorActions.current.add(monitorId)
-    setDeletingId(monitorId)
+    setDeletingIds((current) => [...current, monitorId])
     setPageError('')
     try {
       await deleteMonitor(monitorId)
@@ -221,11 +235,107 @@ function App() {
       setPageError(errorMessage(error))
     } finally {
       activeMonitorActions.current.delete(monitorId)
-      setDeletingId('')
+      setDeletingIds((current) => current.filter((id) => id !== monitorId))
+    }
+  }
+
+  async function runCheckAll() {
+    if (checkAllRequestInFlight.current || activeMonitorActions.current.size || monitors.length === 0) return
+    checkAllRequestInFlight.current = true
+    setIsCheckingAll(true)
+    setCheckingIds(monitors.map((monitor) => monitor._id))
+    setPageError('')
+
+    try {
+      const result = await checkAllMonitors()
+      await refreshMonitors()
+      if (selectedMonitorId) setLogsRefresh((current) => current + 1)
+      if (result.failed || result.skipped) {
+        setPageError(`Check all finished: ${result.checked} checked, ${result.skipped} skipped, ${result.failed} failed.`)
+      }
+    } catch (error) {
+      setPageError(errorMessage(error))
+    } finally {
+      checkAllRequestInFlight.current = false
+      setIsCheckingAll(false)
+      setCheckingIds([])
+    }
+  }
+
+  function openEdit(monitor) {
+    setEditingMonitor(monitor)
+    setEditForm({
+      name: monitor.name,
+      url: monitor.url,
+      expectedStatus: String(monitor.expectedStatus),
+    })
+    setEditError('')
+  }
+
+  function updateEditForm(event) {
+    const { name, value } = event.target
+    setEditForm((current) => ({ ...current, [name]: value }))
+  }
+
+  async function submitEdit(event) {
+    event.preventDefault()
+    if (!editingMonitor || editRequestInFlight.current) return
+    if (checkAllRequestInFlight.current) {
+      setEditError('Wait for all monitor checks to finish before editing.')
+      return
+    }
+
+    const monitorId = editingMonitor._id
+    if (activeMonitorActions.current.has(monitorId)) {
+      setEditError('Wait for the current monitor action to finish before editing.')
+      return
+    }
+
+    const name = editForm.name.trim()
+    const url = editForm.url.trim()
+    const expectedStatus = Number(editForm.expectedStatus)
+    if (!name || name.length > 80) {
+      setEditError('Enter a service name of 1 to 80 characters.')
+      return
+    }
+    try {
+      const parsedUrl = new URL(url)
+      if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error()
+    } catch {
+      setEditError('Enter a valid HTTP or HTTPS URL.')
+      return
+    }
+    if (!Number.isInteger(expectedStatus) || expectedStatus < 100 || expectedStatus > 599) {
+      setEditError('Expected status must be a whole number from 100 to 599.')
+      return
+    }
+
+    editRequestInFlight.current = true
+    activeMonitorActions.current.add(monitorId)
+    setIsSavingEdit(true)
+    setEditError('')
+    try {
+      const updated = await updateMonitor(monitorId, { name, url, expectedStatus })
+      setMonitors((current) => current.map((monitor) => (
+        monitor._id === monitorId ? updated : monitor
+      )))
+      setEditingMonitor(null)
+      if (monitorId === selectedMonitorId) setLogsRefresh((current) => current + 1)
+    } catch (error) {
+      setEditError(errorMessage(error))
+    } finally {
+      editRequestInFlight.current = false
+      activeMonitorActions.current.delete(monitorId)
+      setIsSavingEdit(false)
     }
   }
 
   const hasLatency = monitors.some((monitor) => Number.isFinite(monitor.lastLatencyMs))
+  const visibleMonitors = statusFilter === 'ALL'
+    ? monitors
+    : monitors.filter((monitor) => monitor.status === statusFilter)
+  const canCheckAll = monitors.length > 0 && !isLoading && !isRefreshing
+    && !isCheckingAll && checkingIds.length === 0 && deletingIds.length === 0 && !isSavingEdit
 
   return (
     <main className="shell">
@@ -244,10 +354,16 @@ function App() {
             <h1 id="page-title">Service monitors</h1>
             <p className="lede">Track endpoint health, latency, and recent checks.</p>
           </div>
-          <button className="button button-secondary page-refresh" type="button" onClick={refreshMonitors} disabled={isRefreshing || isLoading}>
-            <RefreshCw size={15} className={isRefreshing ? 'spin' : ''} />
-            Refresh
-          </button>
+          <div className="page-actions">
+            <button className="button button-primary" type="button" onClick={runCheckAll} disabled={!canCheckAll}>
+              {isCheckingAll ? <LoaderCircle size={15} className="spin" /> : <Activity size={15} />}
+              {isCheckingAll ? 'Checking all…' : 'Check all'}
+            </button>
+            <button className="button button-secondary page-refresh" type="button" onClick={refreshMonitors} disabled={isRefreshing || isLoading || isCheckingAll}>
+              <RefreshCw size={15} className={isRefreshing ? 'spin' : ''} />
+              Refresh
+            </button>
+          </div>
         </section>
 
         <section className="summary-grid" aria-label="Monitor summary">
@@ -300,7 +416,18 @@ function App() {
           <section className="monitor-section" aria-labelledby="monitors-title">
             <div className="section-heading-row">
               <div><p className="eyebrow">LIVE INVENTORY</p><h2 id="monitors-title">Monitors <span className="count-pill">{monitors.length}</span></h2></div>
-              <span className="live-label"><span className="environment-dot" /> LIVE</span>
+              <div className="inventory-controls">
+                <label className="filter-label" htmlFor="status-filter">Status</label>
+                <select id="status-filter" className="filter-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                  <option value="ALL">All ({monitors.length})</option>
+                  {['HEALTHY', 'DEGRADED', 'DOWN', 'PENDING'].map((status) => (
+                    <option value={status} key={status}>
+                      {status} ({monitors.filter((monitor) => monitor.status === status).length})
+                    </option>
+                  ))}
+                </select>
+                <span className="live-label"><span className="environment-dot" /> LIVE</span>
+              </div>
             </div>
 
             {isLoading ? (
@@ -311,11 +438,17 @@ function App() {
                 <h3>No monitors yet</h3>
                 <p>Add an endpoint above to start tracking its health.</p>
               </div>
+            ) : visibleMonitors.length === 0 ? (
+              <div className="empty-state empty-filtered">
+                <span className="empty-icon"><Activity size={22} /></span>
+                <h3>No {statusFilter.toLowerCase()} monitors</h3>
+                <p>Choose another status filter to see more services.</p>
+              </div>
             ) : (
               <div className="monitor-list">
-                {monitors.map((monitor) => {
+                {visibleMonitors.map((monitor) => {
                   const isChecking = checkingIds.includes(monitor._id)
-                  const isDeleting = deletingId === monitor._id
+                  const isDeleting = deletingIds.includes(monitor._id)
                   const isSelected = selectedMonitorId === monitor._id
                   return (
                     <article className={`monitor-card${isSelected ? ' monitor-card-selected' : ''}`} key={monitor._id}>
@@ -342,7 +475,10 @@ function App() {
                         <button className={`button button-secondary button-small${isSelected ? ' button-selected' : ''}`} type="button" onClick={() => setSelectedMonitorId(monitor._id)}>
                           <History size={14} /> Logs
                         </button>
-                        <button className="button button-danger button-small" type="button" onClick={() => removeMonitor(monitor._id)} disabled={isDeleting || isChecking} aria-label={`Delete ${monitor.name}`}>
+                        <button className="button button-secondary button-small" type="button" onClick={() => openEdit(monitor)} disabled={isDeleting || isChecking || isCheckingAll} aria-label={`Edit ${monitor.name}`}>
+                          <Pencil size={14} /> Edit
+                        </button>
+                        <button className="button button-danger button-small" type="button" onClick={() => removeMonitor(monitor._id)} disabled={isDeleting || isChecking || isCheckingAll} aria-label={`Delete ${monitor.name}`}>
                           {isDeleting ? <LoaderCircle size={14} className="spin" /> : <Trash2 size={14} />}
                           {isDeleting ? 'Deleting…' : 'Delete'}
                         </button>
@@ -393,6 +529,30 @@ function App() {
           </aside>
         </div>
       </div>
+
+      {editingMonitor && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSavingEdit) setEditingMonitor(null) }}>
+          <section className="edit-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+            <div className="dialog-heading">
+              <div><p className="eyebrow">MONITOR SETTINGS</p><h2 id="edit-title">Edit service</h2></div>
+              <button className="icon-button" type="button" onClick={() => setEditingMonitor(null)} disabled={isSavingEdit} aria-label="Close edit dialog"><X size={17} /></button>
+            </div>
+            <form className="edit-form" onSubmit={submitEdit} noValidate>
+              <label className="field"><span>Service name</span><input name="name" value={editForm.name} onChange={updateEditForm} maxLength={80} required /></label>
+              <label className="field"><span>Endpoint URL</span><input name="url" type="url" value={editForm.url} onChange={updateEditForm} required /></label>
+              <label className="field"><span>Expected status</span><input name="expectedStatus" type="number" min="100" max="599" step="1" value={editForm.expectedStatus} onChange={updateEditForm} required /></label>
+              {editError && <p className="form-error" role="alert">{editError}</p>}
+              <div className="dialog-actions">
+                <button className="button button-secondary" type="button" onClick={() => setEditingMonitor(null)} disabled={isSavingEdit}>Cancel</button>
+                <button className="button button-primary" type="submit" disabled={isSavingEdit}>
+                  {isSavingEdit ? <LoaderCircle size={15} className="spin" /> : <Save size={15} />}
+                  {isSavingEdit ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       <footer className="page-footer">
         <span>PulseCheck <span className="footer-separator">/</span> Development</span>
