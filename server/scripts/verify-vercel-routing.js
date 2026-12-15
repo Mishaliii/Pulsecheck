@@ -66,6 +66,17 @@ function verifyNormalizer() {
     originalUrl: `/api/monitors/${id}/logs?limit=20`,
   };
   assert.equal(normalizeRequestUrl(originalUrl), `/api/monitors/${id}/logs?limit=20`);
+
+  const checkAllFull = { url: '/api/monitors/check-all', method: 'POST' };
+  assert.equal(normalizeRequestUrl(checkAllFull), '/api/monitors/check-all');
+
+  const checkAllMatched = {
+    url: '/api/index.js',
+    method: 'POST',
+    originalUrl: '/api/index.js',
+    headers: { 'x-matched-path': '/api/monitors/check-all' },
+  };
+  assert.equal(normalizeRequestUrl(checkAllMatched), '/api/monitors/check-all');
 }
 
 async function main() {
@@ -135,6 +146,7 @@ async function main() {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
     const cases = [
+      ['POST', '/api/monitors/check-all', 200],
       ['GET', `/api/monitors/${monitorId}/logs?__shape=query`, 200],
       ['GET', `/api/monitors/${monitorId}/logs?__shape=matched`, 200],
       ['POST', `/api/monitors/${monitorId}/check?__shape=stripped`, 200],
