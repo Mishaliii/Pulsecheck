@@ -19,7 +19,7 @@ require.cache[databaseModulePath] = {
 const axios = require('axios');
 const CheckLog = require('../models/CheckLog');
 const Monitor = require('../models/Monitor');
-const handler = require('../../api/[...path].js');
+const handler = require('../../api/index.js');
 const { normalizeRequestUrl } = require('../utils/vercelRequest');
 
 function verifyNormalizer() {
