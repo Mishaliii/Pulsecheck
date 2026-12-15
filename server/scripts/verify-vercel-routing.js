@@ -33,11 +33,11 @@ function verifyNormalizer() {
   const queryPath = { url: `/?path=monitors%2F${id}%2Flogs&limit=20` };
   assert.equal(normalizeRequestUrl(queryPath), `/api/monitors/${id}/logs?limit=20`);
 
-  const routeParameter = {
-    url: '/api/[...path]',
+  const indexRewrite = {
+    url: '/api/index.js',
     query: { path: ['monitors', id, 'logs'], cursor: 'next' },
   };
-  assert.equal(normalizeRequestUrl(routeParameter), `/api/monitors/${id}/logs`);
+  assert.equal(normalizeRequestUrl(indexRewrite), `/api/monitors/${id}/logs`);
 
   const matchedPath = {
     url: '/api/index.js',
