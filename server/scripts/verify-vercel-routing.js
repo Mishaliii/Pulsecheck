@@ -52,6 +52,20 @@ function verifyNormalizer() {
     },
   };
   assert.equal(normalizeRequestUrl(routeMatches), `/api/monitors/${id}/check`);
+
+  const invokePath = {
+    url: '/api/index.js?path=monitors%2F' + id + '%2Flogs',
+    query: { path: `monitors/${id}/logs` },
+    originalUrl: '/api/index.js',
+    headers: { 'x-invoke-path': `/api/monitors/${id}/logs` },
+  };
+  assert.equal(normalizeRequestUrl(invokePath), `/api/monitors/${id}/logs`);
+
+  const originalUrl = {
+    url: '/api/index.js',
+    originalUrl: `/api/monitors/${id}/logs?limit=20`,
+  };
+  assert.equal(normalizeRequestUrl(originalUrl), `/api/monitors/${id}/logs?limit=20`);
 }
 
 async function main() {
