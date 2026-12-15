@@ -1,0 +1,23 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "description": "PulseCheck API server",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/controllers/healthController.js && node --check src/routes/healthRoutes.js && node --check src/middleware/errorHandler.js && node --check controllers/monitorController.js && node --check routes/monitorRoutes.js && node --check utils/publicTarget.js && node --check models/Monitor.js && node --check models/CheckLog.js && node --check scripts/verify-api.js",
+    "verify-api": "node scripts/verify-api.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "axios": "^1.22.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.5"
+  }
+}
