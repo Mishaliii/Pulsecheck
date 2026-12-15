@@ -9,6 +9,8 @@ PulseCheck is a MERN service-monitoring dashboard. It lets a user register HTTP/
 ## 2. Features and functionality
 
 - Create, list, update, and delete endpoint monitors.
+- Check all monitors at once with bounded concurrency and per-monitor operation locks.
+- Filter services by status and edit monitor configuration from the dashboard.
 - Configure the expected HTTP status for each endpoint.
 - Run a health check on demand with a six-second request timeout.
 - Classify monitors as `PENDING`, `HEALTHY`, `DEGRADED`, or `DOWN`.
@@ -29,7 +31,7 @@ PulseCheck is a MERN service-monitoring dashboard. It lets a user register HTTP/
 
 ## 4. Application architecture
 
-The React client calls the Express API through Axios. During local development, Vite proxies `/api` to the backend. Express routes delegate monitor operations to controllers, which use Mongoose models to store monitors and check logs in MongoDB.
+The React client calls the Express API through Axios. During local development, Vite proxies `/api` to the backend. On Vercel, a shared root `api/[...path].js` function initializes a cached Mongoose connection and passes requests to Express. Express routes delegate monitor operations to controllers, which use Mongoose models to store monitors and check logs in MongoDB.
 
 ```mermaid
 flowchart LR
@@ -97,6 +99,14 @@ npm run dev
 ```
 
 Open the local URL printed by Vite (normally `http://localhost:5173`). The API listens on port `5000`; its health endpoint is `http://localhost:5000/api/health`.
+
+For Vercel, import the repository with **Root Directory set to `.` (the repository root)**, not `client/`. The root `vercel.json` builds `client/dist`, serves the SPA for non-API paths, and leaves `/api/*` to the shared serverless Express function. In Vercel **Project Settings → Environment Variables**, set:
+
+- `MONGODB_URI` (required): the Atlas connection string; set it for every deployment environment you use.
+- `CLIENT_URL` (optional): the deployed frontend origin when you need cross-origin browser access. Same-origin `/api` requests do not require it.
+- `VITE_API_URL` (optional): defaults to `/api`; leave unset for the standard same-origin Vercel deployment.
+
+Do not put credentials in `vercel.json`, source files, or `VITE_*` variables. For Atlas network access, use a supported static Vercel egress IP/range when available; allowing `0.0.0.0/0` is broad and should only be a deliberate temporary choice.
 
 To run checks:
 

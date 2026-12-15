@@ -7,6 +7,7 @@ const Monitor = require('../models/Monitor');
 const { createPinnedLookup, resolvePublicAddresses } = require('../utils/publicTarget');
 
 const activeMonitorOperations = new Set();
+const checkAllConcurrency = 4;
 
 function createError(message, statusCode) {
   const error = new Error(message);
@@ -42,6 +43,33 @@ function validateExpectedStatus(value) {
   return value;
 }
 
+function getCheckFailureMessage(error) {
+  if (error.message === 'Monitor URL must resolve only to public IP addresses') {
+    return error.message;
+  }
+
+  const code = error.code || error.cause?.code;
+  if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') {
+    return 'Health check timed out after 6 seconds.';
+  }
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+    return 'The monitor hostname could not be resolved.';
+  }
+  if (code === 'ECONNREFUSED') {
+    return 'The monitored service refused the connection.';
+  }
+  if (code === 'ECONNRESET') {
+    return 'The monitored service closed the connection unexpectedly.';
+  }
+
+  return 'Could not complete the request to the monitored service.';
+}
+
+function isDatabaseError(error) {
+  return error.statusCode === 503
+    || ['MongooseError', 'MongoNetworkError', 'MongoServerSelectionError', 'MongoNotConnectedError'].includes(error.name);
+}
+
 async function findMonitor(id) {
   const monitor = await Monitor.findById(id);
   if (!monitor) throw createError('Monitor not found', 404);
@@ -67,6 +95,10 @@ async function getMonitors(_request, response) {
         : 0,
     },
   });
+}
+
+async function getMonitor(request, response) {
+  response.json(await findMonitor(request.params.id));
 }
 
 async function createMonitor(request, response) {
@@ -121,10 +153,10 @@ async function updateMonitor(request, response) {
   }
 }
 
-async function checkMonitor(request, response) {
-  const releaseOperation = acquireMonitorOperation(request.params.id);
+async function runMonitorCheck(monitorId) {
+  const releaseOperation = acquireMonitorOperation(monitorId);
   try {
-    const monitor = await findMonitor(request.params.id);
+    const monitor = await findMonitor(monitorId);
     const startedAt = performance.now();
     let statusCode = 0;
     let errorMessage = null;
@@ -155,7 +187,7 @@ async function checkMonitor(request, response) {
       }
     } catch (error) {
       statusCode = Number.isInteger(error.response?.status) ? error.response.status : 0;
-      errorMessage = String(error.message || 'Request failed').slice(0, 500);
+      errorMessage = getCheckFailureMessage(error);
     } finally {
       httpAgent?.destroy();
       httpsAgent?.destroy();
@@ -178,10 +210,60 @@ async function checkMonitor(request, response) {
     monitor.lastCheckedAt = checkedAt;
     await monitor.save();
 
-    response.json({ monitor, checkLog });
+    return { monitor, checkLog };
   } finally {
     releaseOperation();
   }
+}
+
+async function checkMonitor(request, response) {
+  response.json(await runMonitorCheck(request.params.id));
+}
+
+async function checkAllMonitors(_request, response) {
+  const monitors = await Monitor.find().sort({ createdAt: -1 });
+  const results = new Array(monitors.length);
+  let nextIndex = 0;
+
+  async function checkNextMonitor() {
+    while (true) {
+      const index = nextIndex;
+      nextIndex += 1;
+      if (index >= monitors.length) return;
+
+      const monitor = monitors[index];
+      const monitorId = String(monitor._id);
+      try {
+        const result = await runMonitorCheck(monitorId);
+        results[index] = {
+          monitorId,
+          outcome: 'checked',
+          status: result.monitor.status,
+          checkLog: result.checkLog,
+        };
+      } catch (error) {
+        if (isDatabaseError(error)) throw error;
+
+        const statusCode = error.statusCode || 500;
+        results[index] = {
+          monitorId,
+          outcome: statusCode === 409 ? 'skipped' : 'failed',
+          error: {
+            code: error.code || (statusCode === 409 ? 'CHECK_IN_PROGRESS' : 'CHECK_FAILED'),
+            message: statusCode >= 500 ? 'This monitor could not be checked.' : error.message,
+          },
+        };
+      }
+    }
+  }
+
+  const workerCount = Math.min(checkAllConcurrency, monitors.length);
+  await Promise.all(Array.from({ length: workerCount }, () => checkNextMonitor()));
+
+  const checked = results.filter((result) => result.outcome === 'checked').length;
+  const skipped = results.filter((result) => result.outcome === 'skipped').length;
+  const failed = results.filter((result) => result.outcome === 'failed').length;
+  response.json({ total: monitors.length, checked, skipped, failed, results });
 }
 
 async function getMonitorLogs(request, response) {
@@ -205,9 +287,11 @@ async function deleteMonitor(request, response) {
 }
 
 module.exports = {
+  checkAllMonitors,
   checkMonitor,
   createMonitor,
   deleteMonitor,
+  getMonitor,
   getMonitorLogs,
   getMonitors,
   updateMonitor,
