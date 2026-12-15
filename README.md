@@ -1,6 +1,12 @@
 # PulseCheck
 
+PulseCheck is a MERN service-monitoring dashboard for registering HTTP/HTTPS endpoints, checking their health, and reviewing response time and recent check history.
+
 Repository: [https://github.com/Mishaliii/Pulsecheck.git](https://github.com/Mishaliii/Pulsecheck.git)
+
+## Live Demo
+
+[Open the PulseCheck live demo](https://pulsecheck-94m5gwq9j-mishali20.vercel.app/)
 
 ## 1. Project name and description
 
@@ -118,21 +124,26 @@ npm run lint
 npm run build
 ```
 
-## 7. Screenshots or a short demonstration
+## 7. Screenshots or Demonstration
 
-No screenshot is included yet. Short demo flow: open the dashboard, add a monitor for a public endpoint, select **Check Now**, review the updated status and latency, open **Logs** to see its check result and timestamp, then delete the monitor and confirm it disappears from the inventory.
+![Dashboard Overview](docs/dashboard.png)
+
+![Check History Logs](docs/logs.png)
+
+Short demo flow: open the dashboard, add a monitor for a public endpoint, select **Check Now**, review the updated status and latency, open **Logs** to see its check result and timestamp, then delete the monitor and confirm it disappears from the inventory.
 
 ## 8. AI development experience with Code0
 
 I used Code0 as a coding assistant to scaffold modules, trace API payloads across the client and server, implement validation, and create repeatable checks. I reviewed the generated code and ran the checks listed below. The live Atlas-backed API verification remains to be run with my own Atlas configuration and a public endpoint I control; the local verification script reports that prerequisite when it is missing.
 
-## 9. Five specific tasks where I used Code0
+## 9. Six specific tasks where I used Code0
 
-1. **MERN project scaffold** — Code0 helped set up the Express/Mongoose server, React/Vite client, environment examples, and separated code folders. I independently ran the backend syntax check and client lint/build. **Outcome:** both applications build and have runnable development scripts.
-2. **Monitor and check-log schemas** — Code0 helped define fields, defaults, timestamps, URL validation, status ranges, and network-failure status code `0`. I independently exercised trimming, defaults, invalid URL/status cases, and `CheckLog` validation. **Outcome:** invalid schema data is rejected with field-level Mongoose validation errors.
-3. **Monitor API and race handling** — Code0 helped implement monitor CRUD, health checks, log history, error responses, and per-monitor operation locks. I independently tested invalid IDs, missing monitors, timeout logging, and concurrent check/delete rejection using mocked persistence. **Outcome:** these API behaviors passed local behavior checks; live database behavior still needs Atlas verification.
-4. **Monitoring dashboard** — Code0 helped connect summary, create, check, delete, and history views to the actual API response shapes. I independently ran `npm run lint` and `npm run build`. **Outcome:** the responsive client compiles cleanly and exposes loading, error, and empty states.
-5. **Startup diagnostics and API verifier** — Code0 helped add fail-fast MongoDB startup, connection-loss feedback, and `server/scripts/verify-api.js`. I independently tested missing/unreachable MongoDB messages, syntax checks, and the verifier's missing-target guidance. **Outcome:** setup failures are actionable and the end-to-end verification command is ready for an Atlas URI and public test endpoint.
+1. **MERN project scaffold** — **Code0 helped:** set up the Express/Mongoose server, React/Vite client, environment examples, and separated code folders. **I verified:** backend syntax, client lint, and client production build. **Outcome:** both applications have runnable development scripts and the client builds cleanly.
+2. **Monitor and check-log schemas** — **Code0 helped:** define fields, defaults, timestamps, URL validation, status ranges, and network-failure status code `0`. **I verified:** trimming, defaults, invalid URL/status cases, and `CheckLog` validation. **Outcome:** invalid schema data is rejected with field-level Mongoose validation errors.
+3. **Monitor API and race handling** — **Code0 helped:** implement monitor CRUD, health checks, log history, error responses, and per-monitor operation locks. **I verified:** invalid IDs, missing monitors, timeout logging, and concurrent check/delete rejection using mocked persistence. **Outcome:** API behavior passed local checks; live database behavior requires configured Atlas access.
+4. **Monitoring dashboard** — **Code0 helped:** connect summary, create, check, delete, and history views to the API response shapes. **I verified:** `npm run lint` and `npm run build`. **Outcome:** the responsive client compiles cleanly and includes loading, error, and empty states.
+5. **Startup diagnostics and API verifier** — **Code0 helped:** add fail-fast MongoDB startup, connection-loss feedback, and `server/scripts/verify-api.js`. **I verified:** missing/unreachable MongoDB messages, syntax checks, and the verifier's missing-target guidance. **Outcome:** startup failures are actionable and the live API verifier is ready for Atlas and a public test endpoint.
+6. **Vercel serverless readiness and dashboard controls** — **Code0 helped:** prepare cached serverless database access, add bounded `POST /api/monitors/check-all`, status filtering, modal monitor editing, and normalize nested paths in `api/[...path].js` with `server/utils/vercelRequest.js`. **I verified:** `npm run verify-vercel-routing` across full, stripped, query-based, and route-parameter paths. I also tested the live deployment before the fix: collection GET worked while nested API routes returned 404; post-fix live confirmation requires the updated Vercel deployment. **Outcome:** the local serverless-handler simulation resolves the nested routes, and the deployment is ready for post-deploy verification.
 
 ## Repository
 
