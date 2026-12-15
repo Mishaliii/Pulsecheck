@@ -19,7 +19,7 @@ require.cache[databaseModulePath] = {
 const axios = require('axios');
 const CheckLog = require('../models/CheckLog');
 const Monitor = require('../models/Monitor');
-const handler = require('../../api/[...path].js');
+const handler = require('../../api/index.js');
 const { normalizeRequestUrl } = require('../utils/vercelRequest');
 
 function verifyNormalizer() {
@@ -38,6 +38,20 @@ function verifyNormalizer() {
     query: { path: ['monitors', id, 'logs'], cursor: 'next' },
   };
   assert.equal(normalizeRequestUrl(routeParameter), `/api/monitors/${id}/logs`);
+
+  const matchedPath = {
+    url: '/api/index.js',
+    headers: { 'x-matched-path': `/api/monitors/${id}/logs` },
+  };
+  assert.equal(normalizeRequestUrl(matchedPath), `/api/monitors/${id}/logs`);
+
+  const routeMatches = {
+    url: '/api/index.js',
+    headers: {
+      'x-now-route-matches': `1=api&2=monitors&3=${id}&4=check`,
+    },
+  };
+  assert.equal(normalizeRequestUrl(routeMatches), `/api/monitors/${id}/check`);
 }
 
 async function main() {
@@ -86,6 +100,15 @@ async function main() {
       const path = incomingUrl.pathname.replace(/^\/api\/?/, '');
       request.url = `/?path=${encodeURIComponent(path)}`;
       if (incomingUrl.search) request.url += `&${incomingUrl.search.slice(1)}`;
+    } else if (shape === 'matched') {
+      request.url = '/api/index.js';
+      request.headers['x-matched-path'] = incomingUrl.pathname;
+    } else if (shape === 'route-matches') {
+      const segments = incomingUrl.pathname.replace(/^\/api\//, '').split('/');
+      request.url = '/api/index.js';
+      request.headers['x-now-route-matches'] = segments
+        .map((segment, index) => `${index + 1}=${encodeURIComponent(segment)}`)
+        .join('&');
     } else {
       request.url = `${incomingUrl.pathname}${incomingUrl.search}`;
     }
@@ -99,7 +122,9 @@ async function main() {
 
     const cases = [
       ['GET', `/api/monitors/${monitorId}/logs?__shape=query`, 200],
+      ['GET', `/api/monitors/${monitorId}/logs?__shape=matched`, 200],
       ['POST', `/api/monitors/${monitorId}/check?__shape=stripped`, 200],
+      ['POST', `/api/monitors/${monitorId}/check?__shape=route-matches`, 200],
       ['POST', '/api/monitors/check-all?__shape=query', 200],
       ['PUT', `/api/monitors/${monitorId}?__shape=stripped`, 200],
       ['DELETE', `/api/monitors/${monitorId}?__shape=query`, 204],

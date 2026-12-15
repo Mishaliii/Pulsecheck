@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "check": "node --check src/server.js && node --check src/app.js && node --check src/controllers/healthController.js && node --check src/routes/healthRoutes.js && node --check src/middleware/errorHandler.js && node --check src/middleware/requireDatabase.js && node --check ../api/[...path].js && node --check controllers/monitorController.js && node --check routes/monitorRoutes.js && node --check utils/database.js && node --check utils/vercelRequest.js && node --check utils/publicTarget.js && node --check models/Monitor.js && node --check models/CheckLog.js && node --check scripts/verify-api.js && node --check scripts/verify-vercel-routing.js",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/controllers/healthController.js && node --check src/routes/healthRoutes.js && node --check src/middleware/errorHandler.js && node --check src/middleware/requireDatabase.js && node --check ../api/index.js && node --check ../api/[...path].js && node --check controllers/monitorController.js && node --check routes/monitorRoutes.js && node --check utils/database.js && node --check utils/vercelRequest.js && node --check utils/publicTarget.js && node --check models/Monitor.js && node --check models/CheckLog.js && node --check scripts/verify-api.js && node --check scripts/verify-vercel-routing.js",
     "verify-vercel-routing": "node scripts/verify-vercel-routing.js",
     "verify-api": "node scripts/verify-api.js"
   },
