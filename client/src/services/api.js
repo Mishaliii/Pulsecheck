@@ -52,7 +52,7 @@ export function getApiErrorMessage(error) {
     return 'PulseCheck API is unreachable. Check that the API is deployed and its database connection is configured.'
   }
   if (status === 502 || status === 504) {
-    return `The API gateway could not reach the PulseCheck function (HTTP ${status}). Check the Vercel function logs and deployment status.`
+    return `The API server could not complete the request (HTTP ${status}). Check that the backend is running.`
   }
   if (status === 503) {
     return `PulseCheck is temporarily unavailable (HTTP 503). ${serverMessage || 'Check MONGODB_URI and the database connection.'}`

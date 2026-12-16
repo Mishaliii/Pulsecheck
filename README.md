@@ -4,10 +4,6 @@ PulseCheck is a MERN service-monitoring dashboard for registering HTTP/HTTPS end
 
 Repository: [https://github.com/Mishaliii/Pulsecheck.git](https://github.com/Mishaliii/Pulsecheck.git)
 
-## Live Demo
-
-[Open the PulseCheck live demo](https://pulsecheck-94m5gwq9j-mishali20.vercel.app/)
-
 ## 1. Project name and description
 
 PulseCheck is a MERN service-monitoring dashboard. It lets a user register HTTP/HTTPS endpoints, check their health on demand, and inspect recent response codes, latency, and errors.
@@ -37,7 +33,7 @@ PulseCheck is a MERN service-monitoring dashboard. It lets a user register HTTP/
 
 ## 4. Application architecture
 
-The React client calls the Express API through Axios. During local development, Vite proxies `/api` to the backend. On Vercel, a shared root `api/[...path].js` function initializes a cached Mongoose connection and passes requests to Express. Express routes delegate monitor operations to controllers, which use Mongoose models to store monitors and check logs in MongoDB.
+The React client calls the Express API through Axios. During local development, Vite proxies `/api` to the backend. Express routes delegate monitor operations to controllers, which use Mongoose models to store monitors and check logs in MongoDB.
 
 ```mermaid
 flowchart LR
@@ -62,13 +58,10 @@ Main code areas:
 
 Requirements: Node.js 20.19+ (or 22.12+) and npm. A MongoDB Atlas cluster or reachable MongoDB instance is required for the API.
 
-Install dependencies from the project root using PowerShell:
+Install all dependencies from the project root using PowerShell:
 
 ```powershell
-Set-Location .\server
-npm install
-Set-Location ..\client
-npm install
+npm run install:all
 ```
 
 Configure MongoDB Atlas:
@@ -88,40 +81,24 @@ MONGODB_URI=mongodb+srv://<db_username>:<url_encoded_password>@<cluster-host>/pu
 
 ## 6. Instructions to run the application
 
-Open two PowerShell terminals at the project root.
-
-Terminal 1, start the API and wait for `Connected to MongoDB`:
+From the project root, start the Express API and Vite client together:
 
 ```powershell
-Set-Location .\server
 npm run dev
 ```
 
-Terminal 2, start Vite:
+You can also start the same development process with:
 
 ```powershell
-Set-Location .\client
-npm run dev
+npm start
 ```
 
 Open the local URL printed by Vite (normally `http://localhost:5173`). The API listens on port `5000`; its health endpoint is `http://localhost:5000/api/health`.
 
-For Vercel, import the repository with **Root Directory set to `.` (the repository root)**, not `client/`. The root `vercel.json` builds `client/dist`, serves the SPA for non-API paths, and leaves `/api/*` to the shared serverless Express function. In Vercel **Project Settings → Environment Variables**, set:
-
-- `MONGODB_URI` (required): the Atlas connection string; set it for every deployment environment you use.
-- `CLIENT_URL` (optional): the deployed frontend origin when you need cross-origin browser access. Same-origin `/api` requests do not require it.
-- `VITE_API_URL` (optional): defaults to `/api`; leave unset for the standard same-origin Vercel deployment.
-
-Do not put credentials in `vercel.json`, source files, or `VITE_*` variables. For Atlas network access, use a supported static Vercel egress IP/range when available; allowing `0.0.0.0/0` is broad and should only be a deliberate temporary choice.
-
-To run checks:
+To run the server syntax check and client production build:
 
 ```powershell
-Set-Location .\server
 npm run check
-Set-Location ..\client
-npm run lint
-npm run build
 ```
 
 ## 7. Screenshots or Demonstration
@@ -143,7 +120,7 @@ I used Code0 as a coding assistant to scaffold modules, trace API payloads acros
 3. **Monitor API and race handling** — **Code0 helped:** implement monitor CRUD, health checks, log history, error responses, and per-monitor operation locks. **I verified:** invalid IDs, missing monitors, timeout logging, and concurrent check/delete rejection using mocked persistence. **Outcome:** API behavior passed local checks; live database behavior requires configured Atlas access.
 4. **Monitoring dashboard** — **Code0 helped:** connect summary, create, check, delete, and history views to the API response shapes. **I verified:** `npm run lint` and `npm run build`. **Outcome:** the responsive client compiles cleanly and includes loading, error, and empty states.
 5. **Startup diagnostics and API verifier** — **Code0 helped:** add fail-fast MongoDB startup, connection-loss feedback, and `server/scripts/verify-api.js`. **I verified:** missing/unreachable MongoDB messages, syntax checks, and the verifier's missing-target guidance. **Outcome:** startup failures are actionable and the live API verifier is ready for Atlas and a public test endpoint.
-6. **Vercel serverless readiness and dashboard controls** — **Code0 helped:** prepare cached serverless database access, add bounded `POST /api/monitors/check-all`, status filtering, modal monitor editing, and normalize nested paths in `api/[...path].js` with `server/utils/vercelRequest.js`. **I verified:** `npm run verify-vercel-routing` across full, stripped, query-based, and route-parameter paths. I also tested the live deployment before the fix: collection GET worked while nested API routes returned 404; post-fix live confirmation requires the updated Vercel deployment. **Outcome:** the local serverless-handler simulation resolves the nested routes, and the deployment is ready for post-deploy verification.
+6. **Single-command startup and dashboard controls** — **Code0 helped:** add bounded `POST /api/monitors/check-all`, status filtering, modal monitor editing, and a root `concurrently` launcher for Express and Vite. **I verified:** `npm run dev`, server syntax checks, and the client production build. **Outcome:** the repository can be started from the project root with one command and requires no deployment-specific configuration.
 
 ## Repository
 
